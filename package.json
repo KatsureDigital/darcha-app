@@ -1,0 +1,73 @@
+{
+  "name": "darcha",
+  "productName": "Darcha",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Uyingizga ochilgan darcha: noutbuk kamerasi va interkom",
+  "author": "Darcha",
+  "type": "module",
+  "main": "src/main/index.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win --x64 --publish never",
+    "build:portable": "electron-builder --win portable --x64 --publish never"
+  },
+  "dependencies": {
+    "@fontsource-variable/onest": "^6.0.1",
+    "msedge-tts": "^2.1.1"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "uz.darcha.desktop",
+    "productName": "Darcha",
+    "copyright": "Darcha",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "!node_modules/@fontsource-variable/onest/!(files|package.json)",
+      "!**/*.{md,ts,map}"
+    ],
+    "extraResources": [
+      {
+        "from": "src/main/helper.ps1",
+        "to": "helper.ps1"
+      }
+    ],
+    "electronLanguages": [
+      "en-US",
+      "ru"
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        "portable",
+        "nsis"
+      ]
+    },
+    "portable": {
+      "artifactName": "Darcha-${version}.exe"
+    },
+    "nsis": {
+      "artifactName": "Darcha-Setup-${version}.exe",
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    }
+  }
+}

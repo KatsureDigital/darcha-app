@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="uz">
+  <head>
+    <meta charset="utf-8" />
+    <title>Darcha</title>
+    <link rel="stylesheet" href="/ui/control/style.css" />
+    <script type="module" src="/ui/control/app.js"></script>
+  </head>
+  <body data-view="loading">
+    <header class="titlebar">
+      <img src="/assets/icon.png" alt="" width="22" height="22" />
+      <strong>Darcha</strong>
+      <span id="device-name"></span>
+    </header>
+
+    <main id="pair" class="pair" hidden>
+      <section class="pair-intro">
+        <svg class="pair-arch" aria-hidden="true"><use href="#arch" /></svg>
+        <h1>Noutbukni web panelga ulang</h1>
+        <ol>
+          <li>Telefonda web panelni oching va parol bilan kiring.</li>
+          <li><b>Boshqaruv paneli</b>, soʻng <b>Qurilmalar</b> boʻlimida <b>Noutbuk qoʻshish</b> tugmasini bosing.</li>
+          <li>Chiqqan kodni shu yerga yozing. Kod 10 daqiqa ishlaydi.</li>
+        </ol>
+      </section>
+      <form id="pair-form" class="glass">
+        <label>Server manzili <input name="serverUrl" required placeholder="darcha-signal.onrender.com" autocomplete="off" spellcheck="false" /></label>
+        <label>Ulash kodi <input name="code" class="code" required minlength="8" maxlength="9" placeholder="XXXX-XXXX" autocomplete="off" spellcheck="false" /></label>
+        <label>Noutbuk nomi <input name="name" required maxlength="40" placeholder="Oshxona" autocomplete="off" /></label>
+        <p id="pair-error" class="error" role="alert"></p>
+        <button class="primary">Ulash</button>
+      </form>
+    </main>
+
+    <main id="studio" class="studio" hidden>
+      <section class="stage">
+        <div class="preview glass">
+          <video id="preview" muted playsinline autoplay></video>
+          <div id="preview-empty" class="preview-empty">
+            <p>Kamera oʻchiq</p>
+            <small>Efir boshlanmaguncha hech kim koʻra olmaydi.</small>
+          </div>
+          <div id="talking" class="talking" hidden><i></i><i></i><i></i><span></span></div>
+        </div>
+        <dl class="readings">
+          <div class="glass"><dt>Server</dt><dd id="r-server" data-tone="off">Ulanmoqda</dd></div>
+          <div class="glass"><dt>Kuzatuvchilar</dt><dd id="r-viewers">Hech kim</dd></div>
+          <div class="glass traffic">
+            <dt>Trafik</dt>
+            <dd id="r-traffic">0 kbit/s</dd>
+            <canvas id="spark" width="240" height="64" aria-hidden="true"></canvas>
+          </div>
+        </dl>
+        <p id="notice" class="notice" role="status" hidden></p>
+      </section>
+
+      <aside class="panel">
+        <button id="toggle" class="arch" aria-pressed="false">
+          <svg aria-hidden="true"><use href="#arch" /></svg>
+          <span id="toggle-label">Efirni boshlash</span>
+        </button>
+        <p id="stream-line" class="stream-line">Efir oʻchiq</p>
+
+        <div class="fields">
+          <label>Kamera <select id="camera"></select></label>
+          <label>Mikrofon <select id="mic"></select></label>
+          <label>Karnay <select id="speaker"></select></label>
+          <fieldset class="segmented">
+            <legend>Sifat</legend>
+            <div>
+              <label><input type="radio" name="quality" value="hd" /><span>HD 720p</span></label>
+              <label><input type="radio" name="quality" value="fhd" /><span>Full HD 1080p</span></label>
+            </div>
+          </fieldset>
+        </div>
+
+        <details class="more">
+          <summary>Qoʻshimcha sozlamalar</summary>
+          <label class="switch"><input type="checkbox" id="launchAtLogin" /><span>Windows bilan birga ishga tushsin</span></label>
+          <label class="switch"><input type="checkbox" id="autoStart" /><span>Dastur ochilganda efir boshlansin</span></label>
+          <label class="switch"><input type="checkbox" id="keepAwake" /><span>Noutbuk uxlab qolmasin</span></label>
+          <button id="test-sound" type="button" class="quiet">Karnayni tekshirish</button>
+          <button id="unpair" type="button" class="quiet danger">Paneldan uzish</button>
+        </details>
+
+        <button id="hide" type="button" class="secondary">Orqa fonga yashirish</button>
+      </aside>
+    </main>
+
+    <svg width="0" height="0" hidden>
+      <symbol id="arch" viewBox="120 64 272 376">
+        <path fill-rule="evenodd" d="M136 396V240C136 164 194 122 256 78C318 122 376 164 376 240V396A28 28 0 0 1 348 424H164A28 28 0 0 1 136 396ZM256 206A70 70 0 1 0 256 346A70 70 0 1 0 256 206ZM256 250A26 26 0 1 1 256 302A26 26 0 1 1 256 250Z" />
+      </symbol>
+    </svg>
+  </body>
+</html>
