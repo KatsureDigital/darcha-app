@@ -75,6 +75,8 @@ const inFront = () => shell("dumpsys activity activities | grep -E 'ResumedActiv
 
 adb("install", "-r", process.argv[2]);
 shell(`pm clear ${APP}`);
+// Butun ekran birinchi marta ochilganda chiqadigan tizim oynasi "orqaga" bosilishini o‘ziga oladi
+shell("settings put secure immersive_mode_confirmations confirmed");
 
 let app = await open();
 check("kirilmagan bo‘lsa, kirish sahifasi ochiladi", await until(async () => (await app.run("location.href")) === `${SITE}/login`), await app.run("location.href + ' | ' + document.title"));
@@ -116,8 +118,10 @@ check(
 await app.run("document.documentElement.requestFullscreen()");
 check("butun ekran ochiladi", await until(() => app.run("Boolean(document.fullscreenElement)"), 8000));
 await wait(1000);
+const focus = () => shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'").replace(/\s+/g, " ");
+const before = focus();
 shell("input keyevent KEYCODE_BACK");
-check("orqaga tugmasi butun ekrandan chiqaradi", await until(async () => !(await app.run("Boolean(document.fullscreenElement)")), 8000));
+check("orqaga tugmasi butun ekrandan chiqaradi", await until(async () => !(await app.run("Boolean(document.fullscreenElement)")), 8000), `oldin: ${before} | keyin: ${focus()}`);
 
 await app.run(`location.assign("https://github.com/KatsureDigital/darcha-app")`);
 check("tashqi havola boshqa ilovada ochiladi", await until(() => !inFront().includes(APP), 15_000));
