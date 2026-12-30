@@ -64,6 +64,7 @@ jobs:
         with:
           path: out
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "Darcha ${GITHUB_REF_NAME#v}" --notes "Windows va Linux uchun Darcha. Sayt: https://darcha.vercel.app"
+      - run: |
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "Darcha ${GITHUB_REF_NAME#v}" --notes "Windows va Linux uchun Darcha. Sayt: https://darcha.vercel.app"
         env:
           GH_TOKEN: ${{ github.token }}
