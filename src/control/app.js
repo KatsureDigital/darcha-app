@@ -424,7 +424,10 @@ function openPairing(message = "") {
 }
 
 $("pair-form").code.addEventListener("input", ({ target }) => {
-  const clean = target.value.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 8);
+  const typed = target.value.toUpperCase().replace(/[^0-9A-Z]/g, "");
+  $("pair-error").textContent = typed.length > 8 ? "Ulash kodi 8 belgidan iborat. 20 belgili kod parolni tiklash uchun, u bu yerga yozilmaydi." : "";
+  if (typed.length > 9) return void (target.value = ""); // uzun kod qo‘yildi: uning boshi ulash kodiga o‘xshab qolmasin
+  const clean = typed.slice(0, 8);
   target.value = clean.length > 4 ? `${clean.slice(0, 4)}-${clean.slice(4)}` : clean;
 });
 
