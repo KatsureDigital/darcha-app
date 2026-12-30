@@ -22,9 +22,16 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
+      - name: Teg va ilova versiyasi bir xilmi
+        run: grep -q "versionName \"${GITHUB_REF_NAME#android-v}\"" android/app/build.gradle
       - run: npm ci
-      - run: npm run apk
-      - run: cp android/app/build/outputs/apk/debug/app-debug.apk Darcha.apk && sha256sum Darcha.apk | tee SHA256-Android.txt
+      - run: npm run release:apk
+      - name: Imzolash
+        id: sign
+        run: bash scripts/imzolash.sh android/app/build/outputs/apk/release/app-release-unsigned.apk Darcha.apk
+        env:
+          DARCHA_SIGNING: ${{ secrets.DARCHA_SIGNING }}
+      - run: sha256sum Darcha.apk | tee SHA256-Android.txt
       - name: Emulatorni tezlashtirish
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -47,7 +54,8 @@ jobs:
             Darcha.apk
             test/*.png
       # --latest=false: saytdagi Windows va Linux havolalari eng oxirgi relizga qaraydi, ular buzilmasin
-      - run: |
+      - if: steps.sign.outputs.permanent == 'true'
+        run: |
           gh release create "$GITHUB_REF_NAME" Darcha.apk SHA256-Android.txt --repo "$GITHUB_REPOSITORY" --latest=false --title "Darcha Android ${GITHUB_REF_NAME#android-v}" --notes "Android 8 va undan yangi telefonlar uchun. Sayt: https://darcha.vercel.app"
         env:
           GH_TOKEN: ${{ github.token }}

@@ -15,7 +15,7 @@ npm ci
 npm run apk
 ```
 
-Tayyor fayl: `android/app/build/outputs/apk/debug/app-debug.apk`
+Tayyor fayl: `android/app/build/outputs/apk/debug/app-debug.apk`. Bu sinov uchun: u saytdagi APK ustiga oʻrnatilmaydi, chunki imzosi boshqa.
 
 SDK topilmasa, `android/local.properties` faylini yarating:
 
@@ -35,18 +35,32 @@ Tekshirish (emulator yoki ulangan telefonda, ilova maʼlumotini tozalaydi):
 node test/emulator.mjs android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## Play Market uchun imzolangan versiya
+## Imzo kaliti
 
-Debug APK sinov uchun: har bir kompyuter uni oʻz kaliti bilan imzolaydi, shuning uchun boshqa joyda yigʻilgani eskisining ustiga oʻrnatilmaydi (avval eskisini oʻchirish kerak). Tarqatish uchun bitta doimiy kalit yarating va **yoʻqotmang**:
+Odamlar yuklab oladigan APK bitta doimiy kalit bilan imzolanadi, shuning uchun yangi versiya eskisining ustiga oʻrnatiladi va sessiya saqlanadi. Kalit bir marta yaratiladi:
 
 ```
-keytool -genkeypair -v -keystore darcha.jks -alias darcha -keyalg RSA -keysize 4096 -validity 10000
+npm run kalit
 ```
 
-`DARCHA_KEYSTORE` (faylning toʻliq yoʻli), `DARCHA_KEYSTORE_PASSWORD`, `DARCHA_KEY_ALIAS`, `DARCHA_KEY_PASSWORD` oʻzgaruvchilarini bering va:
+Skript kalit va parolni foydalanuvchi papkasidagi `Darcha-kalit` ga yozadi (repozitoriyga tushmaydi), GitHub’dagi `DARCHA_SIGNING` maxfiy oʻzgaruvchisini kiritishga yordam beradi va `imzo.sha256` ga sertifikat izini yozadi. Iz maxfiy emas: GitHub APK’ni shu iz bilan solishtiradi.
+
+**`Darcha-kalit` papkasini yoʻqotmang va hech kimga bermang.** Yoʻqolsa, ilovani ustidan yangilab boʻlmaydi: hamma uni oʻchirib, qayta oʻrnatishi kerak boʻladi.
+
+## Yangi versiya chiqarish
+
+1. `android/app/build.gradle` da `versionCode` ni bittaga oshiring va `versionName` ni almashtiring.
+2. `android-v<versionName>` tegini yuboring (buyruq asosiy README’da). GitHub APK’ni yigʻadi, imzolaydi, imzolangan faylning oʻzini emulatorda tekshiradi va **Releases** ga qoʻyadi.
+3. `web-dashboard/lib/downloads.ts` dagi havolada tegni almashtiring.
+
+`DARCHA_SIGNING` kiritilmagan boʻlsa, APK bir martalik kalit bilan faqat sinaladi va reliz chiqmaydi.
+
+## Play Market uchun
+
+`DARCHA_KEYSTORE` (`darcha.p12` ning toʻliq yoʻli), `DARCHA_KEYSTORE_PASSWORD` va `DARCHA_KEY_PASSWORD` (ikkalasi ham `parol.txt` dagi parol), `DARCHA_KEY_ALIAS=darcha` oʻzgaruvchilarini bering va:
 
 ```
 npm run release
 ```
 
-Natija: `android/app/build/outputs/bundle/release/app-release.aab` (Play Market) va `android/app/build/outputs/apk/release/app-release.apk`.
+Natija: `android/app/build/outputs/bundle/release/app-release.aab`.

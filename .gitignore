@@ -4,3 +4,5 @@ node_modules/
 *.jks
 *.keystore
 test/*.png
+*.p12
+parol.txt

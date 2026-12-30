@@ -45,7 +45,7 @@ async function until(work, ms = 45_000) {
   return null;
 }
 
-/** Debug APK WebView’iga DevTools orqali ulanadi. */
+/** WebView’ga DevTools orqali ulanadi. Release APK’da bu faqat "google_apis" emulatorida ochiq, oddiy telefonda yopiq. */
 async function open() {
   shell(`am start -W -n ${APP}/.MainActivity`);
   const pid = await until(() => shell(`pidof ${APP}`));
