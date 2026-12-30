@@ -8,10 +8,25 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const adb = (...args) => execFileSync("adb", args, { encoding: "utf8", maxBuffer: 1 << 26 }).trim();
 const shell = (command) => adb("shell", command);
 const failures = [];
+const report = [];
+const note = (line) => {
+  report.push(line);
+  console.log(line);
+};
 const check = (name, ok, detail = "") => {
-  console.log(ok ? "OK  " : "XATO", name, detail);
+  note(`${ok ? "OK  " : "XATO"} ${name} ${ok ? "" : detail}`.trimEnd());
   if (!ok) failures.push(name);
 };
+/** GitHub’da natija jurnalga kirmasdan, yig‘ish sahifasining o‘zida ko‘rinadi. */
+function finish() {
+  note(failures.length ? `${failures.length} ta tekshiruv o‘tmadi` : "Hammasi o‘tdi");
+  if (process.env.GITHUB_ACTIONS) console.log(`::${failures.length ? "error" : "notice"} title=Emulator sinovi::${report.join("\n").replace(/%/g, "%25").replace(/\r/g, "").replace(/\n/g, "%0A")}`);
+  process.exit(failures.length ? 1 : 0);
+}
+process.on("uncaughtException", (error) => {
+  check("sinov oxirigacha yetdi", false, String(error?.stack ?? error).slice(0, 600));
+  finish();
+});
 const shot = (name) => writeFileSync(new URL(`./${name}.png`, import.meta.url), execFileSync("adb", ["exec-out", "screencap", "-p"], { maxBuffer: 1 << 26 }));
 
 async function until(work, ms = 45_000) {
@@ -26,7 +41,7 @@ async function until(work, ms = 45_000) {
     }
     await wait(700);
   }
-  console.log("  kutilgan holat kelmadi:", last);
+  note(`     kutilgan holat kelmadi, oxirgisi: ${String(last).slice(0, 300)}`);
   return null;
 }
 
@@ -62,8 +77,10 @@ adb("install", "-r", process.argv[2]);
 shell(`pm clear ${APP}`);
 
 let app = await open();
-check("kirilmagan bo‘lsa, kirish sahifasi ochiladi", await until(async () => (await app.run("location.href")) === `${SITE}/login`));
-check("sayt ilovani taniydi", (await app.run("navigator.userAgent")).includes("DarchaApp/"));
+check("kirilmagan bo‘lsa, kirish sahifasi ochiladi", await until(async () => (await app.run("location.href")) === `${SITE}/login`), await app.run("location.href + ' | ' + document.title"));
+const agent = await app.run("navigator.userAgent");
+note(`     ${agent}`);
+check("sayt ilovani taniydi", agent.includes("DarchaApp/"));
 await wait(3000);
 shot("1-kirish");
 
@@ -118,5 +135,4 @@ app.close();
 shell("svc wifi enable");
 shell("svc data enable");
 
-console.log(failures.length ? `${failures.length} ta tekshiruv o‘tmadi` : "Hammasi o‘tdi");
-process.exit(failures.length ? 1 : 0);
+finish();
