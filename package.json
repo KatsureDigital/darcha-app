@@ -1,16 +1,19 @@
 {
   "name": "darcha",
   "productName": "Darcha",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "description": "Uyingizga ochilgan darcha: noutbuk kamerasi va interkom",
-  "author": "Darcha",
+  "author": {
+    "name": "KatsureDigital",
+    "email": "KatsureDigital@users.noreply.github.com"
+  },
   "type": "module",
   "main": "src/main/index.js",
   "scripts": {
     "start": "electron .",
     "build": "electron-builder --win --x64 --publish never",
-    "build:portable": "electron-builder --win portable --x64 --publish never"
+    "build:linux": "electron-builder --linux --x64 --publish never"
   },
   "dependencies": {
     "@fontsource-variable/onest": "^6.0.1",
@@ -34,12 +37,6 @@
       "!node_modules/@fontsource-variable/onest/!(files|package.json)",
       "!**/*.{md,ts,map}"
     ],
-    "extraResources": [
-      {
-        "from": "src/main/helper.ps1",
-        "to": "helper.ps1"
-      }
-    ],
     "electronLanguages": [
       "en-US",
       "ru"
@@ -49,13 +46,19 @@
       "target": [
         "portable",
         "nsis"
+      ],
+      "extraResources": [
+        {
+          "from": "src/main/helper.ps1",
+          "to": "helper.ps1"
+        }
       ]
     },
     "portable": {
-      "artifactName": "Darcha-${version}.exe"
+      "artifactName": "Darcha.exe"
     },
     "nsis": {
-      "artifactName": "Darcha-Setup-${version}.exe",
+      "artifactName": "Darcha-Setup.exe",
       "oneClick": true,
       "perMachine": false,
       "createDesktopShortcut": true,
@@ -68,6 +71,28 @@
       "enableNodeCliInspectArguments": false,
       "enableEmbeddedAsarIntegrityValidation": true,
       "onlyLoadAppFromAsar": true
+    },
+    "linux": {
+      "icon": "assets/icon.png",
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Utility",
+      "executableName": "darcha",
+      "synopsis": "Uy kamerasi va interkom",
+      "maintainer": "KatsureDigital <KatsureDigital@users.noreply.github.com>"
+    },
+    "appImage": {
+      "artifactName": "Darcha.AppImage"
+    },
+    "deb": {
+      "artifactName": "Darcha.deb",
+      "recommends": [
+        "pulseaudio-utils",
+        "libappindicator3-1"
+      ]
     }
-  }
+  },
+  "homepage": "https://darcha.vercel.app"
 }

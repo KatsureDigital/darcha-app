@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +10,11 @@ import { synthesize, warmSpeech } from "./tts.js";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const ORIGIN = "app://darcha";
 const asset = (name) => path.join(ROOT, "assets", name);
+const windows = process.platform === "win32";
+const windowIcon = asset(windows ? "icon.ico" : "icon.png");
 const startHidden = process.argv.includes("--hidden");
+/** Portable .exe va AppImage har safar vaqtinchalik papkaga ochiladi, shuning uchun asl fayl yo‘li kerak. */
+const executable = process.env.PORTABLE_EXECUTABLE_FILE || process.env.APPIMAGE || process.execPath;
 const RELAUNCH_GAP = 5 * 60 * 1000;
 
 let config, native, tray, control, overlay, overlayReady;
@@ -49,7 +53,25 @@ async function main() {
   createOverlay();
   native.warm();
   applyKeepAwake();
+  if (process.argv.includes("--smoke-test")) return smokeTest();
   powerMonitor.on("resume", () => control?.webContents.send("event", { type: "resume" }));
+}
+
+/** CI uchun: yig‘ilgan dastur haqiqatan ochilishini tekshirib, natijani chiqaradi va yopiladi. */
+async function smokeTest() {
+  const timer = setTimeout(() => app.exit(2), 45_000);
+  const report = await control.webContents
+    .executeJavaScript(
+      `new Promise((resolve) => { const check = () => document.body.dataset.view === "loading" ? setTimeout(check, 100) : resolve({
+        view: document.body.dataset.view, font: document.fonts.check("16px Onest"), cameras: document.querySelectorAll("#camera option").length,
+        h264: RTCRtpSender.getCapabilities("video").codecs.some((c) => c.mimeType === "video/H264") }); check(); })`,
+    )
+    .catch((error) => ({ error: error.message }));
+  await overlayReady;
+  const speech = await synthesize({ text: "Salom", lang: "uz", voice: "female", rate: 1, pitch: 0 }).then((b) => b.length, (error) => error.message);
+  console.log(`DARCHA-SMOKE ${JSON.stringify({ ...report, speech, version: app.getVersion(), platform: process.platform })}`);
+  clearTimeout(timer);
+  app.exit(report.view === "pair" && report.h264 ? 0 : 1);
 }
 
 // ------------------------------------------------------------- xavfsizlik
@@ -111,7 +133,7 @@ function createControl() {
     minHeight: 660,
     show: false,
     title: "Darcha",
-    icon: asset("icon.ico"),
+    icon: windowIcon,
     backgroundColor: "#0B1020",
     titleBarStyle: "hidden",
     titleBarOverlay: { color: "#00000000", symbolColor: "#93A0BD", height: 44 },
@@ -137,7 +159,7 @@ function hideControl() {
   control.hide();
   if (config.get("trayHintShown")) return;
   config.set("trayHintShown", true);
-  notify("Darcha orqa fonda ishlayapti", "Ochish uchun soat yonidagi belgini bosing. Toʻliq yopish: belgi ustida oʻng tugma, soʻng “Chiqish”.");
+  notify("Darcha orqa fonda ishlayapti", windows ? "Ochish uchun soat yonidagi belgini bosing. Toʻliq yopish: belgi ustida oʻng tugma, soʻng “Chiqish”." : "Ochish uchun paneldagi belgini bosing yoki Darchani qayta ishga tushiring.");
 }
 
 function notify(title, body) {
@@ -158,7 +180,7 @@ function createOverlay() {
     minimizable: false,
     skipTaskbar: true,
     title: "Darcha xabari",
-    icon: asset("icon.ico"),
+    icon: windowIcon,
     backgroundColor: "#0B1020",
     webPreferences: preferences("overlay/preload.cjs"),
   });
@@ -229,13 +251,17 @@ function applyKeepAwake() {
   }
 }
 
-function applyLaunchAtLogin() {
-  // Portable .exe har safar vaqtinchalik papkaga ochiladi, shuning uchun asl fayl yo‘li kerak.
-  app.setLoginItemSettings({
-    openAtLogin: config.get("launchAtLogin"),
-    path: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath,
-    args: app.isPackaged ? ["--hidden"] : [ROOT, "--hidden"],
-  });
+async function applyLaunchAtLogin() {
+  const openAtLogin = config.get("launchAtLogin");
+  const args = app.isPackaged ? ["--hidden"] : [ROOT, "--hidden"];
+  if (windows) return app.setLoginItemSettings({ openAtLogin, path: executable, args });
+  // Linux: barcha ish stollari ~/.config/autostart papkasini o‘qiydi.
+  const folder = path.join(app.getPath("appData"), "autostart");
+  const file = path.join(folder, "darcha.desktop");
+  if (!openAtLogin) return rm(file, { force: true });
+  const quoted = [executable, ...args].map((part) => `"${part.replace(/(["\\`$])/g, "\\$1").replace(/%/g, "%%")}"`).join(" ");
+  await mkdir(folder, { recursive: true });
+  await writeFile(file, `[Desktop Entry]\nType=Application\nName=Darcha\nExec=${quoted}\nX-GNOME-Autostart-enabled=true\n`);
 }
 
 /**
@@ -248,7 +274,7 @@ function relaunch(cameraWorked) {
   config.set("relaunchedAt", Date.now());
   const args = process.argv.slice(1).filter((arg) => arg !== "--hidden" && arg !== "--resume");
   app.relaunch({
-    execPath: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath,
+    execPath: executable,
     args: [...args, "--resume", ...(control.isVisible() ? [] : ["--hidden"])],
   });
   app.quit();
@@ -264,11 +290,11 @@ function registerIpc() {
       return listener(...args);
     });
 
-  handle("boot", () => ({ config: config.public, version: app.getVersion(), resume: process.argv.includes("--resume") }));
+  handle("boot", () => ({ config: config.public, version: app.getVersion(), platform: process.platform, resume: process.argv.includes("--resume") }));
   handle("relaunch", relaunch);
   handle("config", (patch) => {
     config.patch(patch);
-    if ("launchAtLogin" in patch) applyLaunchAtLogin();
+    if ("launchAtLogin" in patch) applyLaunchAtLogin().catch((error) => console.error("Avtomatik ishga tushirish yozilmadi:", error.message));
     if ("keepAwake" in patch) applyKeepAwake();
     return config.public;
   });

@@ -1,0 +1,69 @@
+# v2.0.0 kabi teg yuborilganda Windows va Linux fayllarini yig‘adi, ishga tushirib tekshiradi va Releases’ga joylaydi.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, script: build, files: "dist/*.exe" }
+          - { os: ubuntu-24.04, script: "build:linux", files: "dist/*.AppImage dist/*.deb" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run ${{ matrix.script }}
+      - name: Windows dasturini ishga tushirib tekshirish
+        if: runner.os == 'Windows'
+        run: |
+          ./dist/win-unpacked/Darcha.exe --hidden --smoke-test | tee smoke.log
+          grep -q '"view":"pair"' smoke.log
+      - name: Linux paketlarini o‘rnatib tekshirish
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb ./dist/Darcha.deb
+          for app in darcha "$PWD/dist/Darcha.AppImage --appimage-extract-and-run --no-sandbox"; do
+            echo "== $app"
+            chmod +x dist/Darcha.AppImage
+            timeout 90 dbus-run-session xvfb-run -a $app --hidden --smoke-test | tee smoke.log
+            grep -q '"view":"pair"' smoke.log
+          done
+      - run: |
+          mkdir out && cp ${{ matrix.files }} out/
+          cd out && sha256sum * > "SHA256-$RUNNER_OS.txt" && cat SHA256-*.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ runner.os }}
+          path: out/
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "Darcha ${GITHUB_REF_NAME#v}" --notes "Windows va Linux uchun Darcha. Sayt: https://darcha.vercel.app"
+        env:
+          GH_TOKEN: ${{ github.token }}

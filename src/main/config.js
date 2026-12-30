@@ -4,7 +4,7 @@ import path from "node:path";
 import { app, safeStorage } from "electron";
 
 const DEFAULTS = {
-  serverUrl: "",
+  serverUrl: "https://darcha-signal.onrender.com",
   deviceName: os.hostname(),
   cameraId: "",
   micId: "",
@@ -13,11 +13,12 @@ const DEFAULTS = {
   autoStart: false,
   launchAtLogin: false,
   keepAwake: true,
+  allowRemote: false, // efirni telefondan yoqishga ruxsat
   trayHintShown: false,
 };
-const EDITABLE = new Set(["cameraId", "micId", "speakerId", "quality", "autoStart", "launchAtLogin", "keepAwake"]);
+const EDITABLE = new Set(["cameraId", "micId", "speakerId", "quality", "autoStart", "launchAtLogin", "keepAwake", "allowRemote"]);
 
-/** Oddiy sozlamalar JSON’da, qurilma tokeni esa Windows DPAPI bilan shifrlangan holda saqlanadi. */
+/** Oddiy sozlamalar JSON’da, qurilma tokeni esa tizim shifrlashi (Windows DPAPI, Linux kalit ombori) bilan saqlanadi. */
 export function createConfig() {
   const file = path.join(app.getPath("userData"), "darcha.json");
   const snapshotFile = path.join(app.getPath("userData"), "server-nusxa.bin");
@@ -29,7 +30,7 @@ export function createConfig() {
     }
   };
   const write = (target, body) => {
-    writeFileSync(`${target}.tmp`, body);
+    writeFileSync(`${target}.tmp`, body, { mode: 0o600 });
     renameSync(`${target}.tmp`, target);
   };
 
@@ -74,7 +75,7 @@ export function createConfig() {
         const token = data.encrypted ? (await safeStorage.decryptStringAsync(Buffer.from(data.token, "base64"))).result : data.token;
         return { serverUrl: data.serverUrl, token, snapshot: read(snapshotFile) || undefined };
       } catch {
-        return null; // boshqa Windows foydalanuvchisidan ko‘chirilgan fayl
+        return null; // boshqa foydalanuvchidan ko‘chirilgan fayl
       }
     },
     saveSnapshot: (body) => write(snapshotFile, body),

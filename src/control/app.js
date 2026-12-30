@@ -1,21 +1,27 @@
 import { Link } from "./link.js";
+import { MicChannel } from "./mic.js";
+import { MotionWatcher } from "./motion.js";
 import { Peers } from "./peers.js";
 import { Speaker } from "./speaker.js";
 
 const { darcha } = window;
 const $ = (id) => document.getElementById(id);
 const SIZES = { hd: { width: 1280, height: 720 }, fhd: { width: 1920, height: 1080 } };
+const SWITCHES = ["launchAtLogin", "autoStart", "keepAwake", "allowRemote"];
 const PAIR_ERRORS = {
   "bad-url": "Server manzili notoʻgʻri yozilgan. Namuna: darcha-signal.onrender.com",
   "insecure-url": "Server manzili https:// bilan boshlanishi kerak.",
-  "bad-code": "Kod notoʻgʻri yoki muddati tugagan. Paneldan yangi kod oling.",
+  "bad-code": "Kod notoʻgʻri yoki muddati tugagan. Saytdan yangi kod oling.",
   "bad-server": "Bu manzilda Darcha serveri topilmadi. Manzilni tekshiring.",
   locked: "Urinishlar juda koʻp. Bir daqiqadan soʻng qayta urining.",
   unreachable: "Serverga ulanib boʻlmadi. Internet va server manzilini tekshiring.",
 };
 
 let config;
-let settings = { quality: "hd", volume: 100, chimeVolume: 100, boostSystemVolume: true };
+let settings = { quality: "hd", volume: 100, chimeVolume: 100, boostSystemVolume: true, micGain: 100, noiseSuppression: true, motion: "off" };
+let version = "";
+let onWindows = true;
+let cameras = [];
 let media = null; // hozir efirdagi oqim
 let session = null; // oxirgi boshlangan urinish
 let starting = false;
@@ -28,6 +34,8 @@ let battery = null;
 let system = null;
 
 const speaker = new Speaker();
+const microphone = new MicChannel();
+const motion = new MotionWatcher(() => link.send({ t: "motion" }));
 const peers = new Peers({
   signal: (peerId, data) => link.send({ t: "signal", peerId, data }),
   voice: (peerId, track) => speaker.addVoice(peerId, track),
@@ -50,10 +58,15 @@ function deviceState() {
     speaking: speaking > 0,
     battery: battery && { level: Math.round(battery.level * 100), charging: battery.charging },
     system,
+    version,
+    remote: Boolean(config?.allowRemote),
+    cameras,
+    cameraId: media?.getVideoTracks()[0]?.getSettings().deviceId ?? config?.cameraId ?? null,
   };
 }
 
 function publish() {
+  watchMotion();
   link.send({ t: "state", state: deviceState() });
   render();
 }
@@ -92,7 +105,19 @@ function show(view) {
 
 // ------------------------------------------------------------------- efir
 
-const chosen = (id) => (id ? { deviceId: { ideal: id } } : {});
+/**
+ * Aynan tanlangan qurilmani ochadi. "ideal" yetarli emas: aniqligi pastroq kamera tanlansa, brauzer baribir boshqasini beradi.
+ * Tanlangani uzib qo‘yilgan bo‘lsa, tizimdagi boshqasi ishlaydi.
+ */
+async function openChosen(kind, id, options, limit) {
+  if (!id) return open({ [kind]: options }, limit);
+  try {
+    return await open({ [kind]: { ...options, deviceId: { exact: id } } }, limit);
+  } catch (error) {
+    if (!["OverconstrainedError", "NotFoundError"].includes(error.name)) throw error;
+    return open({ [kind]: options }, limit);
+  }
+}
 
 /** Qotib qolgan drayver efirni abadiy kuttirmasin. Muddatdan keyin kelgan qurilma darhol yopiladi. */
 function open(constraints, limit) {
@@ -109,12 +134,12 @@ function open(constraints, limit) {
 
 async function openCamera() {
   const { width, height } = SIZES[settings.quality];
-  const track = await open({ video: { ...chosen(config.cameraId), width: { ideal: width }, height: { ideal: height }, frameRate: { ideal: 30, max: 30 } } }, 25_000);
+  const track = await openChosen("video", config.cameraId, { width: { ideal: width }, height: { ideal: height }, frameRate: { ideal: 30, max: 30 } }, 25_000);
   retry.cameraWorked = true;
   return track;
 }
 
-const openMic = () => open({ audio: { ...chosen(config.micId), echoCancellation: true, noiseSuppression: true, autoGainControl: true } }, 60_000);
+const openMic = () => openChosen("audio", config.micId, { echoCancellation: true, noiseSuppression: settings.noiseSuppression, autoGainControl: true }, 60_000);
 
 function explain(error) {
   switch (error?.name) {
@@ -123,13 +148,14 @@ function explain(error) {
     case "NotReadableError":
       return "Kamera boshqa dasturda band (Zoom, Teams yoki brauzer). Oʻsha dasturni yoping.";
     case "NotAllowedError":
-      return "Windows kameraga ruxsat bermadi. Sozlamalar, Maxfiylik, Kamera boʻlimida “Ish stoli ilovalari”ni yoqing.";
+      return onWindows ? "Windows kameraga ruxsat bermadi. Sozlamalar, Maxfiylik, Kamera boʻlimida “Ish stoli ilovalari”ni yoqing." : "Tizim kameraga ruxsat bermadi. Foydalanuvchingiz “video” guruhida ekanini tekshiring.";
     default:
       return "Kamera ishga tushmadi. Uni qayta ulab koʻring.";
   }
 }
 
-const currentTracks = () => ({ video: media?.getVideoTracks()[0] ?? null, audio: media?.getAudioTracks()[0] ?? null });
+const currentTracks = () => ({ video: media?.getVideoTracks()[0] ?? null, audio: microphone.through(media?.getAudioTracks()[0] ?? null) });
+const watchMotion = () => motion.watch(media?.getVideoTracks()[0] ?? null, settings.motion);
 
 const retry = { timer: 0, count: 0, cameraWorked: false };
 const nextDelay = () => Math.min(30_000, 2000 * 2 ** retry.count++);
@@ -238,9 +264,10 @@ async function listDevices() {
   const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
   const fill = (select, kind, saved, fallback) => {
     const items = devices.filter((d) => d.kind === kind && !["default", "communications"].includes(d.deviceId));
-    select.replaceChildren(new Option(items.length ? "Windows tanlagan" : fallback, ""), ...items.map((d, i) => new Option(d.label.replace(/ \([0-9a-f]{4}:[0-9a-f]{4}\)$/, "") || `${i + 1}-qurilma`, d.deviceId)));
+    select.replaceChildren(new Option(items.length ? "Tizim tanlagan" : fallback, ""), ...items.map((d, i) => new Option(d.label.replace(/ \([0-9a-f]{4}:[0-9a-f]{4}\)$/, "") || `${i + 1}-qurilma`, d.deviceId)));
     select.value = items.some((d) => d.deviceId === saved) ? saved : "";
   };
+  cameras = devices.filter((d) => d.kind === "videoinput" && d.deviceId).map((d, i) => ({ id: d.deviceId, label: d.label.replace(/ \([0-9a-f]{4}:[0-9a-f]{4}\)$/, "") || `${i + 1}-kamera` }));
   fill($("camera"), "videoinput", config.cameraId, "Kamera topilmadi");
   fill($("mic"), "audioinput", config.micId, "Mikrofon topilmadi");
   fill($("speaker"), "audiooutput", config.speakerId, "Karnay topilmadi");
@@ -270,14 +297,24 @@ async function run(command, from, peerId) {
       await darcha.overlay({ ...command, from });
       overlay = command.type;
       if (command.seconds) overlayTimer = setTimeout(() => darcha.overlay(null), command.seconds * 1000);
-      if (command.chime) loud(speaker.ring(false));
+      if (command.chime) loud(speaker.ring("soft"));
       return publish();
     case "clear":
       clearTimeout(overlayTimer);
       return darcha.overlay(null);
     case "chime":
       darcha.wake();
-      return loud(speaker.ring(true));
+      return loud(speaker.ring(command.sound));
+    case "stream":
+      if (!command.on) return media ? stopStream() : undefined;
+      if (!config.allowRemote) throw new Error("remote-off");
+      return media ? undefined : void startStream(true);
+    case "camera":
+      if (!cameras.some((c) => c.id === command.id)) throw new Error("no-camera");
+      config = await darcha.config({ cameraId: command.id });
+      $("camera").value = command.id;
+      return void restartIfLive();
+    case "voice":
     case "speak": {
       speaking += 1;
       publish();
@@ -286,7 +323,7 @@ async function run(command, from, peerId) {
         publish();
       };
       try {
-        const { note, finished } = await speaker.speak(command);
+        const { note, finished } = await (command.type === "voice" ? speaker.playClip(command.audio) : speaker.speak(command));
         const keep = setInterval(loud, 3000);
         loud();
         finished.finally(() => {
@@ -361,11 +398,14 @@ link.addEventListener("message", async ({ detail: m }) => {
 });
 
 function applySettings(next) {
-  const qualityChanged = next.quality !== settings.quality;
+  const before = settings;
   settings = { ...settings, ...next };
+  const reopen = settings.quality !== before.quality || settings.noiseSuppression !== before.noiseSuppression;
   speaker.setVolumes(settings);
+  microphone.setLevel(settings.micGain);
+  watchMotion();
   darcha.config({ quality: settings.quality });
-  if (qualityChanged) restartIfLive();
+  if (reopen) restartIfLive();
   render();
 }
 
@@ -379,6 +419,7 @@ function openPairing(message = "") {
   $("pair-error").textContent = message;
   show("pair");
   render();
+  if (!form.serverUrl.value) $("server-field").open = true;
   (form.serverUrl.value ? form.code : form.serverUrl).focus();
 }
 
@@ -399,7 +440,10 @@ $("pair-form").addEventListener("submit", async (event) => {
   clearTimeout(waking);
   button.disabled = false;
   button.textContent = "Ulash";
-  if (!result.ok) return void ($("pair-error").textContent = PAIR_ERRORS[result.reason] ?? "Ulab boʻlmadi. Qayta urining.");
+  if (!result.ok) {
+    if (["bad-url", "insecure-url", "bad-server"].includes(result.reason)) $("server-field").open = true;
+    return void ($("pair-error").textContent = PAIR_ERRORS[result.reason] ?? "Ulab boʻlmadi. Qayta urining.");
+  }
   $("pair-error").textContent = "";
   config = result.config;
   show("studio");
@@ -410,7 +454,7 @@ $("pair-form").addEventListener("submit", async (event) => {
 
 $("toggle").addEventListener("click", () => toggleStream());
 $("hide").addEventListener("click", () => darcha.hide());
-$("test-sound").addEventListener("click", () => speaker.ring(false));
+$("test-sound").addEventListener("click", () => speaker.ring("bell"));
 $("unpair").addEventListener("click", async (event) => {
   const button = event.currentTarget;
   if (!button.dataset.sure) {
@@ -433,8 +477,11 @@ for (const [id, key] of [["camera", "cameraId"], ["mic", "micId"], ["speaker", "
     if (id === "speaker") speaker.setDevice(target.value);
     else restartIfLive();
   });
-for (const id of ["launchAtLogin", "autoStart", "keepAwake"])
-  $(id).addEventListener("change", async ({ target }) => (config = await darcha.config({ [id]: target.checked })));
+for (const id of SWITCHES)
+  $(id).addEventListener("change", async ({ target }) => {
+    config = await darcha.config({ [id]: target.checked });
+    if (id === "allowRemote") publish();
+  });
 for (const input of document.querySelectorAll("[name=quality]"))
   input.addEventListener("change", () => {
     applySettings({ quality: input.value });
@@ -490,8 +537,11 @@ async function refreshSystem() {
 async function main() {
   const { resume, ...boot } = await darcha.boot();
   config = boot.config;
+  version = boot.version;
+  onWindows = boot.platform === "win32";
+  $("launch-label").textContent = onWindows ? "Windows bilan birga ishga tushsin" : "Kompyuter yonganda ishga tushsin";
   settings.quality = config.quality;
-  for (const id of ["launchAtLogin", "autoStart", "keepAwake"]) $(id).checked = config[id];
+  for (const id of SWITCHES) $(id).checked = config[id];
   speaker.setVolumes(settings);
   speaker.setDevice(config.speakerId);
   battery = await navigator.getBattery?.().catch(() => null);

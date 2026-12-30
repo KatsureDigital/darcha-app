@@ -49,19 +49,44 @@ export class Speaker {
     voice.element.srcObject = null;
   }
 
-  /** Eshik qo‘ng‘irog‘i: "ding-dong". loud — diqqat signali (3 marta), aks holda yengil eslatma. */
-  ring(loud = true) {
+  /** Tanlangan signalni chaladi. @returns {number} davomiyligi, ms */
+  ring(sound = "bell") {
     const start = this.#ctx.currentTime + 0.05;
-    if (!loud) {
-      this.#bell(880, start, 0.35, 0.9);
-      this.#bell(1174.7, start + 0.14, 0.35, 1.1);
-      return 900;
+    switch (sound) {
+      case "soft": // xabar kelgandagi yengil eslatma
+        this.#bell(880, start, 0.35, 0.9);
+        this.#bell(1174.7, start + 0.14, 0.35, 1.1);
+        return 900;
+      case "melody": {
+        const notes = [523.3, 659.3, 784, 1046.5, 784, 880, 784, 659.3, 587.3, 523.3];
+        notes.forEach((note, i) => this.#bell(note, start + i * 0.27, 0.75, 1.1));
+        return 3600;
+      }
+      case "gong":
+        for (const [note, at] of [[130.8, 0], [98, 1.9]]) this.#bell(note, start + at, 1.5, 4.2);
+        return 5600;
+      case "alarm":
+        for (let i = 0; i < 12; i++) this.#beep(i % 2 ? 988 : 1319, start + i * 0.32, 0.26);
+        return 3900;
+      default: // eshik qo‘ng‘irog‘i, 3 marta
+        for (let i = 0; i < 3; i++) {
+          this.#bell(659.3, start + i * 1.5, 1, 1.3);
+          this.#bell(523.3, start + i * 1.5 + 0.55, 1, 1.7);
+        }
+        return 4800;
     }
-    for (let i = 0; i < 3; i++) {
-      this.#bell(659.3, start + i * 1.5, 1, 1.3);
-      this.#bell(523.3, start + i * 1.5 + 0.55, 1, 1.7);
-    }
-    return 4800;
+  }
+
+  #beep(frequency, at, length) {
+    const osc = new OscillatorNode(this.#ctx, { type: "square", frequency });
+    const envelope = new GainNode(this.#ctx, { gain: 0 });
+    envelope.gain.setValueAtTime(0, at);
+    envelope.gain.linearRampToValueAtTime(0.4, at + 0.01);
+    envelope.gain.setValueAtTime(0.4, at + length - 0.03);
+    envelope.gain.linearRampToValueAtTime(0, at + length);
+    osc.connect(envelope).connect(this.#chime);
+    osc.start(at);
+    osc.stop(at + length);
   }
 
   #bell(frequency, at, level, length) {
@@ -82,17 +107,27 @@ export class Speaker {
    * @returns {Promise<{note?: string, finished: Promise<void>}>} ovoz boshlanganda bajariladi
    */
   speak(request) {
-    const epoch = this.#speechEpoch;
     // Sintez navbatni kutmasdan boshlanadi, faqat ijro ketma-ket.
     const audio = window.darcha.speech(request).then(
       (bytes) => this.#ctx.decodeAudioData(new Uint8Array(bytes).buffer),
       () => null,
     );
+    return this.#enqueue(audio, () => this.#speakLocally(request));
+  }
+
+  /** Telefondan yozib yuborilgan ovozli xabar ("data:audio/..."). */
+  playClip(url) {
+    const bytes = Uint8Array.from(atob(url.slice(url.indexOf(",") + 1)), (c) => c.charCodeAt(0));
+    return this.#enqueue(this.#ctx.decodeAudioData(bytes.buffer).catch(() => null), () => null);
+  }
+
+  #enqueue(audio, fallback) {
+    const epoch = this.#speechEpoch;
     return new Promise((resolve, reject) => {
       this.#speechQueue = this.#speechQueue.then(async () => {
         const buffer = await audio;
         if (epoch !== this.#speechEpoch) return reject(new Error("stopped"));
-        const finished = buffer ? this.#playBuffer(buffer) : this.#speakLocally(request);
+        const finished = buffer ? this.#playBuffer(buffer) : fallback();
         if (!finished) return reject(new Error("tts-unavailable"));
         resolve({ note: buffer ? undefined : "local-voice", finished });
         await finished;
@@ -111,7 +146,7 @@ export class Speaker {
     });
   }
 
-  /** Internetdagi neyron ovoz ishlamasa, Windows’ning o‘z ovozi. O‘zbekcha ovoz Windows’da yo‘q. */
+  /** Internetdagi neyron ovoz ishlamasa, tizimning o‘z ovozi. O‘zbekcha ovoz Windows’da yo‘q. */
   #speakLocally({ text, lang, rate }) {
     const voice = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith(lang));
     if (!voice) return null;

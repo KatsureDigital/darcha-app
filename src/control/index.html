@@ -16,17 +16,20 @@
     <main id="pair" class="pair" hidden>
       <section class="pair-intro">
         <svg class="pair-arch" aria-hidden="true"><use href="#arch" /></svg>
-        <h1>Noutbukni web panelga ulang</h1>
+        <h1>Noutbukni hisobingizga ulang</h1>
         <ol>
-          <li>Telefonda web panelni oching va parol bilan kiring.</li>
-          <li><b>Boshqaruv paneli</b>, soʻng <b>Qurilmalar</b> boʻlimida <b>Noutbuk qoʻshish</b> tugmasini bosing.</li>
+          <li>Telefonda <b>darcha.vercel.app</b> ni oching, roʻyxatdan oʻting yoki kiring.</li>
+          <li><b>Noutbuk qoʻshish</b> tugmasini bosing.</li>
           <li>Chiqqan kodni shu yerga yozing. Kod 10 daqiqa ishlaydi.</li>
         </ol>
       </section>
       <form id="pair-form" class="glass">
-        <label>Server manzili <input name="serverUrl" required placeholder="darcha-signal.onrender.com" autocomplete="off" spellcheck="false" /></label>
         <label>Ulash kodi <input name="code" class="code" required minlength="8" maxlength="9" placeholder="XXXX-XXXX" autocomplete="off" spellcheck="false" /></label>
         <label>Noutbuk nomi <input name="name" required maxlength="40" placeholder="Oshxona" autocomplete="off" /></label>
+        <details id="server-field" class="more">
+          <summary>Oʻz serverim bor</summary>
+          <label>Server manzili <input name="serverUrl" placeholder="darcha-signal.onrender.com" autocomplete="off" spellcheck="false" /></label>
+        </details>
         <p id="pair-error" class="error" role="alert"></p>
         <button class="primary">Ulash</button>
       </form>
@@ -76,9 +79,10 @@
 
         <details class="more">
           <summary>Qoʻshimcha sozlamalar</summary>
-          <label class="switch"><input type="checkbox" id="launchAtLogin" /><span>Windows bilan birga ishga tushsin</span></label>
+          <label class="switch"><input type="checkbox" id="launchAtLogin" /><span id="launch-label">Windows bilan birga ishga tushsin</span></label>
           <label class="switch"><input type="checkbox" id="autoStart" /><span>Dastur ochilganda efir boshlansin</span></label>
           <label class="switch"><input type="checkbox" id="keepAwake" /><span>Noutbuk uxlab qolmasin</span></label>
+          <label class="switch"><input type="checkbox" id="allowRemote" /><span>Efirni telefondan yoqishga ruxsat</span></label>
           <button id="test-sound" type="button" class="quiet">Karnayni tekshirish</button>
           <button id="unpair" type="button" class="quiet danger">Paneldan uzish</button>
         </details>
