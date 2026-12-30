@@ -1,0 +1,53 @@
+name: Android
+
+on:
+  push:
+    tags: ["android-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - run: npm run apk
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk Darcha.apk && sha256sum Darcha.apk | tee SHA256-Android.txt
+      - name: Emulatorni tezlashtirish
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Ilovani emulatorda tekshirish
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: node test/emulator.mjs Darcha.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android
+          path: |
+            Darcha.apk
+            test/*.png
+      # --latest=false: saytdagi Windows va Linux havolalari eng oxirgi relizga qaraydi, ular buzilmasin
+      - run: |
+          gh release create "$GITHUB_REF_NAME" Darcha.apk SHA256-Android.txt --repo "$GITHUB_REPOSITORY" --latest=false --title "Darcha Android ${GITHUB_REF_NAME#android-v}" --notes "Android 8 va undan yangi telefonlar uchun. Sayt: https://darcha.vercel.app"
+        env:
+          GH_TOKEN: ${{ github.token }}

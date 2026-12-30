@@ -1,0 +1,15 @@
+{
+  "name": "darcha-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Darcha Android ilovasi: saytni oʻz oynasida ochadi va sessiyani saqlaydi.",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "sync": "cap sync android",
+    "apk": "cap sync android && node scripts/gradle.mjs assembleDebug",
+    "release": "cap sync android && node scripts/gradle.mjs bundleRelease assembleRelease"
+  },
+  "dependencies": { "@capacitor/android": "9.2.1", "@capacitor/core": "9.2.1" },
+  "devDependencies": { "@capacitor/cli": "9.2.1" }
+}

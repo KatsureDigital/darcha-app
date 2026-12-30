@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Darcha</string>
+    <string name="title_activity_main">Darcha</string>
+    <string name="package_name">uz.darcha.app</string>
+    <string name="custom_url_scheme">uz.darcha.app</string>
+</resources>

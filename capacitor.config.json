@@ -1,0 +1,13 @@
+{
+  "appId": "uz.darcha.app",
+  "appName": "Darcha",
+  "webDir": "www",
+  "backgroundColor": "#0b1020",
+  "server": {
+    "url": "https://darcha.vercel.app",
+    "appStartPath": "/app",
+    "errorPath": "offline.html"
+  },
+  "android": { "appendUserAgent": "DarchaApp/1.0" },
+  "plugins": { "SystemBars": { "style": "DARK", "initialViewportFitValueHint": "cover" } }
+}
